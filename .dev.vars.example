@@ -1,0 +1,13 @@
+# Cloudflare Access configuration. Set both values when testing the admin API.
+# CF_ACCESS_TEAM_DOMAIN=https://example-team.cloudflareaccess.com
+# CF_ACCESS_AUD=the-application-audience
+
+# 32 random bytes encoded in Base64URL, used to encrypt saved destination credentials.
+# CSN_DESTINATION_KEY=
+
+# Optional legacy settings for webhooks without a destination assignment.
+# DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+# API_KEY=
+# API_KEY_SECRET=
+# ACCESS_TOKEN=
+# ACCESS_TOKEN_SECRET=

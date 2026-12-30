@@ -19,21 +19,6 @@ export type CosenseWebhookAttachment = {
   "image_url"?: string;
 };
 
-/**
- * Deno KVに格納するPageのKey
- */
-export type PageKey = [
-  "webhookId",
-  string,
-  "projectName",
-  string,
-  "pageName",
-  string,
-];
-
-/**
- * Deno KVに格納するPageのValue
- */
 export type Page = {
   projectName: string;
   name: string;
@@ -43,16 +28,31 @@ export type Page = {
   updatedAt: string;
 };
 
+export type PageUpdate = Omit<Page, "updatedAt">;
+
 /**
  * メッセージ送信APIのリクエスト
  */
 export type MessageSendRequest = {
   webhookId: string;
   notification: "Discord" | "X";
-  from_timestamp: string;
+  from_timestamp?: string;
 };
 
 /**
  * 通知サービスの種類
  */
 export type NotificationService = "Discord" | "X";
+
+export type WebhookSettings = {
+  purpose: string;
+  destinationId: string;
+};
+
+export type DestinationSetRecord = {
+  id: string;
+  name: string;
+  discord: number;
+  x: number;
+  sealed: string;
+};

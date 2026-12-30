@@ -1,34 +1,41 @@
 import { Hono } from "hono";
-import { logger } from "hono/logger";
 import { HTTPException } from "hono/http-exception";
-import { PageRepository } from "./kv.ts";
+import type { Env } from "./config/env.ts";
 import { handleWebhook } from "./routes/webhook.route.ts";
 import { handleMessageSend } from "./routes/message.route.ts";
-import { handleRegisterWebhook } from "./routes/admin.route.ts";
+import {
+  handleAdminStatus,
+  handleCreateDestination,
+  handleDeleteWebhook,
+  handleRegisterWebhook,
+  handleRunWebhook,
+  handleUpdateWebhook,
+} from "./routes/admin.route.ts";
+import { requireAdmin } from "./services/admin-auth.ts";
 
-/**
- * Honoアプリケーションを作成（テスト可能）
- */
-export function createApp(pageRepo: PageRepository) {
-  const api = new Hono().basePath("/api");
-  api.use("*", logger());
+export type AppBindings = { Bindings: Env };
 
-  // エラーハンドリングミドルウェア
-  api.onError((err, c) => {
-    console.error("Error:", err);
-    if (err instanceof HTTPException) {
-      return err.getResponse();
-    }
-    return c.json(
-      { status: "error", message: "Internal Server Error" },
-      500,
-    );
-  });
+export const app = new Hono<AppBindings>().basePath("/api");
 
-  // ルート登録
-  api.post("/webhooks/:webhookId/slack", (c) => handleWebhook(c, pageRepo));
-  api.post("/message", (c) => handleMessageSend(c, pageRepo));
-  api.post("/admin/webhooks", (c) => handleRegisterWebhook(c, pageRepo));
+app.use("/admin/*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  await requireAdmin(c.req.raw, c.env);
+  await next();
+});
 
-  return api;
-}
+app.onError((err, c) => {
+  if (err instanceof HTTPException) {
+    return err.getResponse();
+  }
+  console.error("Unhandled CSN request error", err.name);
+  return c.json({ status: "error", message: "Internal Server Error" }, 500);
+});
+
+app.post("/webhooks/:webhookId/slack", handleWebhook);
+app.post("/message", handleMessageSend);
+app.get("/admin/status", handleAdminStatus);
+app.post("/admin/destinations", handleCreateDestination);
+app.post("/admin/webhooks", handleRegisterWebhook);
+app.post("/admin/webhooks/:webhookId/run", handleRunWebhook);
+app.patch("/admin/webhooks/:webhookId", handleUpdateWebhook);
+app.delete("/admin/webhooks/:webhookId", handleDeleteWebhook);

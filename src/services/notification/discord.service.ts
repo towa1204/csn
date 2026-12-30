@@ -10,9 +10,11 @@ type DiscordEmbed = {
 type DiscordWebhookPayload = {
   content: string;
   embeds?: DiscordEmbed[];
+  allowed_mentions: { parse: [] };
 };
 
 const DISCORD_MAX_EMBEDS = 10;
+const DISCORD_MAX_CONTENT_LENGTH = 2000;
 const DISCORD_EMBED_TITLE_MAX_LENGTH = 256;
 
 type Fetcher = (
@@ -44,6 +46,7 @@ export function buildDiscordWebhookPayload(
 
   return {
     content: formatDiscordMessage(pages),
+    allowed_mentions: { parse: [] },
     ...(embeds.length > 0 ? { embeds } : {}),
   };
 }
@@ -58,12 +61,20 @@ export function formatDiscordMessage(pages: Page[]): string {
 
   let message = `📝 **ページ更新通知** (${pages.length}件)\n\n`;
 
-  for (const page of pages) {
-    message += `**${page.name}**\n`;
-    message += `📌 プロジェクト: ${page.projectName}\n`;
-    message += `👤 著者: ${page.authors.join(", ")}\n`;
-    message += `🔗 ${page.link}\n`;
-    message += `🕒 ${page.updatedAt}\n\n`;
+  for (const [index, page] of pages.entries()) {
+    const entry = `**${page.name}**\n` +
+      `📌 プロジェクト: ${page.projectName}\n` +
+      `👤 著者: ${page.authors.join(", ")}\n` +
+      `🔗 ${page.link}\n` +
+      `🕒 ${page.updatedAt}\n\n`;
+    const remaining = pages.length - index - 1;
+    const suffix = remaining ? `他${remaining}件の更新` : "";
+    if (
+      message.length + entry.length + suffix.length > DISCORD_MAX_CONTENT_LENGTH
+    ) {
+      return message + `他${remaining + 1}件の更新`;
+    }
+    message += entry;
   }
 
   return message;
@@ -90,10 +101,6 @@ export class DiscordService implements NotificationServiceHandler {
    * Discord Webhookへ送信
    */
   private async sendToDiscord(payload: DiscordWebhookPayload): Promise<void> {
-    console.log("=== Discord Message ===");
-    console.log(payload);
-    console.log("=======================");
-
     if (!this.config.webhookUrl) {
       console.log("Discord webhook URL not configured, skipping actual send");
       return;

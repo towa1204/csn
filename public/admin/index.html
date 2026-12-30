@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f7">
+  <title>CSN · Cosense 更新通知</title>
+  <link rel="icon" href="/favicon.ico?v=a4a9356a" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1a3b2a05">
+  <link rel="stylesheet" href="/admin/style.css">
+  <script src="/admin/admin.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/admin/">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>CSN</span>
+      </a>
+      <a class="logout" href="/cdn-cgi/access/logout">ログアウト</a>
+    </div>
+  </header>
+
+  <main class="shell main">
+    <h1>Cosense 更新通知</h1>
+
+    <p id="loading" class="loading" role="status">Webhook を読み込み中…</p>
+    <section id="load-error" class="panel load-error" hidden>
+      <p id="load-feedback" role="status"></p>
+      <a class="button secondary" href="/admin/">もう一度開く</a>
+    </section>
+
+    <div id="dashboard" hidden>
+      <p id="dashboard-feedback" class="feedback" role="status"></p>
+      <div class="dashboard-grid">
+        <section class="panel webhook-panel" aria-labelledby="webhook-heading">
+          <div class="section-heading">
+            <h2 id="webhook-heading">Webhook 一覧 <span id="webhook-total" class="list-count"></span></h2>
+            <div class="section-actions">
+              <button type="button" id="refresh" class="secondary">更新</button>
+              <button type="button" id="new-webhook" class="primary">Webhook を登録</button>
+            </div>
+          </div>
+          <ul id="webhooks" class="webhooks" aria-labelledby="webhook-heading"></ul>
+          <div id="empty" class="empty" hidden>
+            <p>登録済みの Webhook はありません。</p>
+            <p id="empty-help">「Webhook を登録」から用途と接続先を設定できます。</p>
+          </div>
+        </section>
+
+        <aside class="sidebar" aria-label="接続先の設定">
+          <section class="panel destinations" aria-labelledby="destinations-heading">
+            <h2 id="destinations-heading">接続先設定</h2>
+            <ul id="destinations" aria-labelledby="destinations-heading"></ul>
+            <p id="destination-empty" class="destination-empty" hidden>接続先設定はまだありません。</p>
+            <button type="button" id="new-destination" class="primary">接続先を作成</button>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <template id="webhook-template">
+    <li class="webhook">
+      <div class="webhook-heading">
+        <div>
+          <h3 class="webhook-purpose"></h3>
+          <code class="webhook-id" aria-label="Webhook ID"></code>
+        </div>
+        <span class="receive-state"></span>
+      </div>
+      <div class="connection"><span>接続先</span> <strong class="connection-name"></strong></div>
+      <div class="url-field">
+        <span class="field-title">Webhook URL</span>
+        <div class="url-row">
+          <input class="webhook-url" type="text" aria-label="Cosense に設定する Webhook URL" readonly spellcheck="false">
+          <button type="button" class="secondary copy">URL をコピー</button>
+        </div>
+      </div>
+      <dl class="webhook-meta">
+        <div><dt>直近7日の更新ページ</dt><dd class="page-count"></dd></div>
+        <div><dt>最終受信</dt><dd class="last-received"></dd></div>
+        <div><dt>Discord 最終送信</dt><dd class="discord-last-sent"></dd></div>
+        <div><dt>X 最終送信</dt><dd class="x-last-sent"></dd></div>
+      </dl>
+      <div class="webhook-footer">
+        <button type="button" class="secondary run">今すぐ実行</button>
+        <button type="button" class="quiet edit">設定を編集</button>
+        <button type="button" class="remove">削除</button>
+      </div>
+      <p class="run-result feedback" role="status"></p>
+    </li>
+  </template>
+
+  <dialog id="webhook-dialog" aria-labelledby="webhook-dialog-heading">
+    <h2 id="webhook-dialog-heading">Webhook を登録</h2>
+    <form id="webhook-form" class="dialog-form">
+      <div>
+        <label for="purpose">用途</label>
+        <textarea id="purpose" name="purpose" rows="2" maxlength="300" placeholder="例：個人 Wiki の更新通知" required autofocus></textarea>
+      </div>
+      <div>
+        <label for="webhook-destination">接続先設定</label>
+        <select id="webhook-destination" name="destinationId" required></select>
+      </div>
+      <details id="existing-details" class="import-details">
+        <summary>既存の Webhook ID を引き継ぐ</summary>
+        <label for="existing-id">Webhook ID</label>
+        <input id="existing-id" name="id" maxlength="128" pattern="[A-Za-z0-9_\-]{1,128}" placeholder="Deno Deploy で使っていた ID" autocomplete="off" spellcheck="false">
+      </details>
+      <p id="webhook-form-feedback" class="feedback" data-error="true" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary cancel">キャンセル</button>
+        <button type="submit" class="primary">保存する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="destination-dialog" aria-labelledby="destination-dialog-heading">
+    <h2 id="destination-dialog-heading">接続先を作成</h2>
+    <p>Discord または X を少なくとも1つ設定してください。</p>
+    <form id="destination-form" class="dialog-form">
+      <div>
+        <label for="destination-name">設定名</label>
+        <input id="destination-name" name="name" maxlength="80" placeholder="例：個人 Wiki の通知先" required autofocus>
+      </div>
+      <fieldset class="channel-fields">
+        <legend>通知サービス</legend>
+        <div class="channel">
+          <label class="channel-toggle"><input type="checkbox" id="enable-discord" aria-controls="discord-fields">Discord</label>
+          <fieldset id="discord-fields" aria-label="Discord の認証情報" disabled hidden>
+            <label for="discord-url">Discord Webhook URL</label>
+            <input id="discord-url" name="webhookUrl" type="password" autocomplete="off" required>
+          </fieldset>
+        </div>
+        <div class="channel">
+          <label class="channel-toggle"><input type="checkbox" id="enable-x" aria-controls="x-fields">X</label>
+          <fieldset id="x-fields" aria-label="X の認証情報" disabled hidden>
+            <label for="x-api-key">API Key</label>
+            <input id="x-api-key" name="apiKey" type="password" autocomplete="off" required>
+            <label for="x-api-secret">API Key Secret</label>
+            <input id="x-api-secret" name="apiKeySecret" type="password" autocomplete="off" required>
+            <label for="x-access-token">Access Token</label>
+            <input id="x-access-token" name="accessToken" type="password" autocomplete="off" required>
+            <label for="x-access-secret">Access Token Secret</label>
+            <input id="x-access-secret" name="accessTokenSecret" type="password" autocomplete="off" required>
+          </fieldset>
+        </div>
+      </fieldset>
+      <p id="destination-form-feedback" class="feedback" data-error="true" role="status"></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary cancel">キャンセル</button>
+        <button type="submit" class="primary">作成する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="run-dialog" aria-labelledby="run-heading" aria-describedby="run-description">
+    <h2 id="run-heading">Webhook を今すぐ実行</h2>
+    <p id="run-purpose" class="dialog-target"></p>
+    <p id="run-description">未送信の更新を、この Webhook に設定された接続先に送ります。</p>
+    <p id="run-feedback" class="feedback" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary cancel" autofocus>キャンセル</button>
+      <button type="button" id="confirm-run" class="primary">実行する</button>
+    </div>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description">
+    <h2 id="delete-heading">Webhook を削除</h2>
+    <code id="delete-id" class="dialog-id"></code>
+    <p id="delete-description">この URL での受信が停止し、保存済みのページ更新と送信状況が削除されます。</p>
+    <p id="delete-feedback" class="feedback" role="status" data-error="true"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-delete" class="secondary cancel" autofocus>キャンセル</button>
+      <button type="button" id="confirm-delete" class="danger">削除する</button>
+    </div>
+  </dialog>
+</body>
+</html>

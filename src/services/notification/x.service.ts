@@ -262,10 +262,6 @@ export class XService implements NotificationServiceHandler {
    * X APIへ送信
    */
   private async sendToX(message: string, pages: Page[]): Promise<void> {
-    console.log("=== X (Twitter) Post ===");
-    console.log(message);
-    console.log("========================");
-
     const { apiKey, apiKeySecret, accessToken, accessTokenSecret } =
       this.config;
 
@@ -283,7 +279,7 @@ export class XService implements NotificationServiceHandler {
 
     const mediaIds = await this.uploadThumbnails(client, pages);
     const tweetMediaIds = toXMediaIds(mediaIds);
-    const tweet = await client.readWrite.v2.tweet(
+    await client.readWrite.v2.tweet(
       message,
       tweetMediaIds
         ? {
@@ -293,7 +289,6 @@ export class XService implements NotificationServiceHandler {
         }
         : undefined,
     );
-    console.log("Tweeted:", tweet.data);
   }
 
   /**
@@ -326,7 +321,7 @@ export class XService implements NotificationServiceHandler {
 
         if (!canAttachXMedia(attachedMimeTypes, mimeType)) {
           console.warn(
-            `Skipping thumbnail due to X media constraints: ${thumbnailUrl}`,
+            "Skipping thumbnail due to X media constraints",
           );
           continue;
         }
@@ -344,11 +339,8 @@ export class XService implements NotificationServiceHandler {
         if (mimeType === EUploadMimeType.Gif) {
           break;
         }
-      } catch (error) {
-        console.error(
-          `Failed to upload thumbnail: ${thumbnailUrl}`,
-          error,
-        );
+      } catch {
+        console.error("Failed to upload X thumbnail");
       }
     }
 

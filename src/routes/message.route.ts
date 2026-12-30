@@ -1,83 +1,66 @@
-import { Context } from "hono";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { MessageSendRequest } from "../types.ts";
-import { PageRepository } from "../kv.ts";
-import { NotificationFactory } from "../services/notification/index.ts";
-import { getDiscordConfig, getXConfig } from "../config/env.ts";
+import type { AppBindings } from "../app.ts";
+import { getStore } from "../config/env.ts";
+import { NOTIFICATION_INTERVAL_MS } from "../repository.ts";
+import { resolveWebhookNotifications } from "../services/destinations.ts";
 
-/**
- * メッセージ送信エンドポイントハンドラー
- */
-export async function handleMessageSend(c: Context, pageRepo: PageRepository) {
-  const body = await c.req.json() as MessageSendRequest;
-
-  console.log("Message send request:", body);
-
-  // バリデーション
-  validateMessageRequest(body);
-
-  // 指定時刻以降のページを取得
-  const pages = await pageRepo.listPagesSince(
-    body.webhookId,
-    body.from_timestamp,
-  );
-
-  console.log(
-    `Found ${pages.length} pages updated since ${body.from_timestamp}`,
-  );
-
-  // 更新されたページがない場合は通知しない
-  if (pages.length === 0) {
-    console.log("No pages to notify, skipping notification");
-    return c.json({
-      status: "skipped",
-      service: body.notification,
-      pageCount: 0,
-      message: "No pages to notify",
-    });
+export async function handleMessageSend(c: Context<AppBindings>) {
+  const body = await c.req.json().catch(() => null);
+  if (typeof body?.webhookId !== "string" || !body.webhookId) {
+    throw new HTTPException(400, { message: "webhookId is required" });
   }
 
-  // 環境変数から設定を取得
-  const config = body.notification === "Discord"
-    ? getDiscordConfig()
-    : getXConfig();
-
-  // 通知サービスを作成してメッセージを送信
-  const notificationService = NotificationFactory.create(
-    body.notification,
-    config,
-  );
-  await notificationService.send(pages);
-
-  return c.json({
-    status: "sent",
-    service: body.notification,
-    pageCount: pages.length,
-  });
-}
-
-/**
- * メッセージリクエストのバリデーション
- */
-function validateMessageRequest(body: MessageSendRequest): void {
-  if (!body.webhookId || !body.notification || !body.from_timestamp) {
-    throw new HTTPException(400, {
-      message: "webhookId, notification, and from_timestamp are required",
-    });
-  }
-
-  if (body.notification !== "Discord" && body.notification !== "X") {
+  const service: unknown = body.notification;
+  if (service !== "Discord" && service !== "X") {
     throw new HTTPException(400, {
       message: "notification must be 'Discord' or 'X'",
     });
   }
 
-  // from_timestampの日付フォーマット検証
-  try {
-    new Date(body.from_timestamp);
-  } catch {
+  const now = Date.now() + 1;
+  const timestamp = body.from_timestamp;
+  const from = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
+  if (timestamp !== undefined && !Number.isFinite(from)) {
     throw new HTTPException(400, {
-      message: "Invalid from_timestamp format. Expected ISO 8601 format",
+      message: "Invalid from_timestamp format. Expected ISO 8601",
     });
   }
+
+  const store = getStore(c.env);
+  if (!await store.isValidWebhookId(body.webhookId)) {
+    throw new HTTPException(400, { message: "Invalid webhook ID" });
+  }
+
+  const pages = await store.listPages(
+    body.webhookId,
+    timestamp === undefined ? now - NOTIFICATION_INTERVAL_MS : from,
+    now,
+  );
+  if (pages.length === 0) {
+    return c.json({
+      status: "skipped",
+      service,
+      pageCount: 0,
+      message: "No pages to notify",
+    });
+  }
+
+  const route = await resolveWebhookNotifications(c.env, body.webhookId);
+  const notification = route?.notifications[service];
+  if (!notification) {
+    return c.json({
+      status: "skipped",
+      service,
+      pageCount: pages.length,
+      message: "Notification destination is not configured",
+    });
+  }
+
+  try {
+    await notification.send(pages);
+  } catch {
+    throw new HTTPException(502, { message: `${service} notification failed` });
+  }
+  return c.json({ status: "sent", service, pageCount: pages.length });
 }
