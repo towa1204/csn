@@ -94,7 +94,7 @@ test("Access で認証した管理者が Webhook を発行し、管理画面に�
   >();
   expect(webhook.webhookId).toMatch(/^[0-9a-f-]{36}$/);
   expect(webhook.webhookUrl).toBe(
-    `https://csn.example/api/webhooks/${webhook.webhookId}/slack`,
+    `https://csn.example/api/webhooks/${webhook.webhookId}`,
   );
   expect(await getStore(env).isValidWebhookId(webhook.webhookId)).toBe(true);
 
@@ -122,6 +122,20 @@ test("Access で認証した管理者が Webhook を発行し、管理画面に�
       { name: "X", configured: false },
     ],
   });
+
+  const incoming = await app.request(`${webhook.webhookUrl}/slack`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      attachments: [{
+        title: "Cosense の更新",
+        title_link: "https://scrapbox.io/example/Cosense",
+        author_name: "Author",
+      }],
+    }),
+  }, env);
+  expect(incoming.status).toBe(200);
+  expect(await incoming.json()).toEqual({ status: "received", count: 1 });
 });
 
 test("既存 ID の登録を繰り返しても同じ URL を返す", async () => {
@@ -132,7 +146,7 @@ test("既存 ID の登録を繰り返しても同じ URL を返す", async () =>
   expect(await repeated.json()).toEqual({
     status: "already_registered",
     webhookId: "existing-webhook",
-    webhookUrl: "https://csn.example/api/webhooks/existing-webhook/slack",
+    webhookUrl: "https://csn.example/api/webhooks/existing-webhook",
   });
 });
 

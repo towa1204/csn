@@ -12,6 +12,8 @@
 
 リクエストには用途 `purpose` と登録済みの接続先設定 ID `destinationId` が必要です。新規登録は HTTP 201 で、`status: "registered"`、`webhookId`、`webhookUrl` を返します。JSON に `webhookId` を指定すると、以前使っていた ID を再登録できます。登録済みの ID は HTTP 200 と `status: "already_registered"` を返します。ID は英数字、ハイフン、アンダースコアで最大128文字です。新規作成では省略して UUID を生成してください。
 
+`webhookUrl` は Cosense の通知先に入力する URL です。送信時に Cosense が末尾に `/slack` を付けます。
+
 ## 用途や接続先を変更する
 
 `PATCH /api/admin/webhooks/{webhookId}` に `purpose` と `destinationId` を指定します。成功時は HTTP 204 を返します。接続先が変わる場合、定期送信の位置を切り替え時刻に更新します。

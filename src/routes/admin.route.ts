@@ -236,5 +236,5 @@ function xCredentials(value: unknown) {
 }
 
 function webhookUrl(c: Context<AppBindings>, id: string): string {
-  return new URL(`/api/webhooks/${id}/slack`, c.req.url).href;
+  return new URL(`/api/webhooks/${id}`, c.req.url).href;
 }

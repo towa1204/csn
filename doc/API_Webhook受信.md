@@ -3,6 +3,12 @@
 Cosense の **Slack Webhook** の通知先に、管理画面が発行した URL を指定します。
 
 ```text
+https://your-worker.workers.dev/api/webhooks/{webhookId}
+```
+
+Cosense が末尾に `/slack` を付けて、次のエンドポイントに送信します。
+
+```text
 POST /api/webhooks/{webhookId}/slack
 ```
 
